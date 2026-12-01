@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="pl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>DM Deck — Soundboard Deck</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    * { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+    body { background: #060810; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
+    .tile {
+      background: linear-gradient(180deg, rgba(22,27,44,0.97) 0%, rgba(12,15,26,0.98) 100%);
+      border: 1px solid rgba(100,116,139,0.22);
+      border-radius: 1rem;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 0.5rem;
+      transition: transform 0.1s ease, border-color 0.18s ease, background 0.18s ease;
+      cursor: pointer; user-select: none;
+      aspect-ratio: 1 / 1;
+    }
+    .tile:active, .tile.pressed { transform: scale(0.92); background: rgba(42,47,70,0.98); border-color: rgba(212,175,55,0.65); box-shadow: 0 0 18px rgba(212,175,55,0.3) inset; }
+    .tile.playing { border-color: rgba(16,185,129,0.8); box-shadow: 0 0 16px rgba(16,185,129,0.4); background: rgba(16,40,30,0.95); }
+    .tile-label { font-size: 0.72rem; font-weight: 600; color: #cbd5e1; text-align: center; line-height: 1.2; }
+    .scene-tile { border-color: rgba(99,102,241,0.3); }
+    .scene-tile.active-scene { border-color: rgba(212,175,55,0.8); background: rgba(30,25,10,0.95); box-shadow: 0 0 18px rgba(212,175,55,0.3); }
+    .panic-btn {
+      background: linear-gradient(135deg, #7f1d1d, #991b1b);
+      border: 2px solid rgba(239,68,68,0.6);
+      border-radius: 1rem;
+      font-family: 'Cinzel', serif;
+      font-weight: 800; letter-spacing: 0.08em;
+      color: #fca5a5; cursor: pointer; transition: all 0.12s ease;
+    }
+    .panic-btn:active { transform: scale(0.95); background: linear-gradient(135deg, #991b1b, #b91c1c); box-shadow: 0 0 24px rgba(239,68,68,0.6); }
+    .vol-slider { -webkit-appearance: none; appearance: none; height: 5px; border-radius: 999px; background: rgba(100,116,139,0.3); outline: none; cursor: pointer; }
+    .vol-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: #d4af37; border: 2px solid #060810; box-shadow: 0 0 8px rgba(212,175,55,0.7); }
+    .vol-slider::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: #d4af37; border: 2px solid #060810; }
+    #tabBar button { flex: 1; padding: 0.5rem 0; font-size: 0.72rem; font-weight: 700; border: none; background: none; color: #64748b; letter-spacing: 0.05em; }
+    #tabBar button.active { color: #fbbf24; border-bottom: 2px solid #fbbf24; }
+  </style>
+</head>
+<body class="antialiased select-none">
+
+  <!-- Top LED Strip -->
+  <div id="ledStripBar" class="led-strip-bar effect-flicker w-full shrink-0"></div>
+
+  <!-- Header -->
+  <div class="shrink-0 flex items-center justify-between px-3 py-2 bg-[#060810]/90 border-b border-slate-800">
+    <div class="flex items-center gap-2">
+      <img src="/static/sprites/sfx_burst.png" alt="" class="pixel-art w-6 h-6" />
+      <span class="font-fantasy font-bold text-amber-200 text-sm tracking-widest">SOUNDBOARD DECK</span>
+    </div>
+    <div class="flex items-center gap-2 text-xs">
+      <span id="nowPlaying" class="text-emerald-300 font-medium truncate max-w-[120px]">—</span>
+      <span id="wsDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse inline-block shrink-0"></span>
+    </div>
+  </div>
+
+  <!-- Tab bar -->
+  <div id="tabBar" class="shrink-0 flex border-b border-slate-800 bg-[#060810]">
+    <button data-tab="sfx" class="active">SFX</button>
+    <button data-tab="scenes">SCENY</button>
+    <button data-tab="music">MUZYKA</button>
+  </div>
+
+  <!-- Scrollable tile grid -->
+  <div class="flex-1 overflow-y-auto px-2.5 py-2.5">
+    <div id="tileGrid" class="grid grid-cols-3 gap-2.5"></div>
+  </div>
+
+  <!-- Bottom control bar: volume + panic -->
+  <div class="shrink-0 bg-[#060810] border-t border-slate-800 px-3 pt-2 pb-safe space-y-2" style="padding-bottom: max(0.5rem, env(safe-area-inset-bottom))">
+    <!-- Volume sliders -->
+    <div class="grid grid-cols-2 gap-3 text-xs">
+      <div class="space-y-1">
+        <div class="flex justify-between">
+          <span class="text-slate-400 font-semibold">Master</span>
+          <span id="volMasterVal" class="text-amber-300 font-mono">85%</span>
+        </div>
+        <input id="volMaster" type="range" min="0" max="100" value="85" class="vol-slider w-full" />
+      </div>
+      <div class="space-y-1">
+        <div class="flex justify-between">
+          <span class="text-slate-400 font-semibold">SFX</span>
+          <span id="volSfxVal" class="text-amber-300 font-mono">90%</span>
+        </div>
+        <input id="volSfx" type="range" min="0" max="100" value="90" class="vol-slider w-full" />
+      </div>
+    </div>
+    <!-- PANIC -->
+    <button id="panicBtn" class="panic-btn w-full py-3 text-sm tracking-widest">
+      ⬛ PANIC / STOP ALL
+    </button>
+  </div>
+
+  <script>
+  (() => {
+    const role = localStorage.getItem('dm_role') || 'soundboard';
+    const token = localStorage.getItem('dm_token') || '';
+
+    // Redirect to login if no token
+    if (!token) { window.location.href = '/'; return; }
+
+    const SFX_META = {
+      'grzmot.wav': { sprite: 'lightning.png', label: 'Grzmot' },
+      'szczek_miecza.wav': { sprite: 'scene_walka.png', label: 'Szczęk miecza' },
+      'kula_ognia.wav': { sprite: 'sfx_kula_ognia.png', label: 'Kula ognia' },
+      'karczma_wiwat.wav': { sprite: 'sfx_wiwat.png', label: 'Wiwat' },
+    };
+    const SCENE_SPRITES = {
+      karczma: 'scene_karczma.png', lochy: 'scene_lochy.png',
+      walka: 'scene_walka.png', burza: 'scene_burza.png', spokoj: 'scene_spokoj.png',
+    };
+    const MUSIC_SPRITES = { default: 'music_note.png' };
+
+    const ledStrip = document.getElementById('ledStripBar');
+    const nowPlaying = document.getElementById('nowPlaying');
+    const wsDot = document.getElementById('wsDot');
+    const tileGrid = document.getElementById('tileGrid');
+    const volMaster = document.getElementById('volMaster');
+    const volSfx = document.getElementById('volSfx');
+    const volMasterVal = document.getElementById('volMasterVal');
+    const volSfxVal = document.getElementById('volSfxVal');
+    const panicBtn = document.getElementById('panicBtn');
+
+    let activeTab = 'sfx';
+    let state = { audio: null, scenes: [], activeScene: null, lighting: null };
+    let sfxPlaying = new Set();
+
+    function q(url) {
+      return `${url}?role=${role}&token=${encodeURIComponent(token)}`;
+    }
+
+    async function api(url, opts = {}) {
+      const res = await fetch(q(url), { headers: { 'Content-Type': 'application/json' }, ...opts });
+      if (res.status === 403 || res.status === 401) { localStorage.clear(); window.location.href = '/'; return null; }
+      if (!res.ok) return null;
+      return res.json();
+    }
+
+    function applyLighting(l) {
+      if (!l) return;
+      const alpha = Math.max(0.12, l.brightness / 100);
+      document.documentElement.style.setProperty('--led-color', l.color);
+      document.documentElement.style.setProperty('--led-alpha', alpha.toFixed(2));
+      const efxCls = ['effect-solid','effect-pulse','effect-flicker','effect-flash'];
+      ledStrip.classList.remove(...efxCls);
+      ledStrip.classList.add(`effect-${l.effect}`);
+    }
+
+    function applyAudio(audio) {
+      if (!audio) return;
+      state.audio = audio;
+      nowPlaying.textContent = audio.is_playing_music && audio.current_music ? audio.current_music.replace(/\.[^.]+$/, '') : '—';
+      volMaster.value = audio.volumes.master;
+      volSfx.value = audio.volumes.sfx;
+      volMasterVal.textContent = `${audio.volumes.master}%`;
+      volSfxVal.textContent = `${audio.volumes.sfx}%`;
+      if (activeTab === 'sfx' || activeTab === 'music') renderGrid();
+    }
+
+    function applyFullState(payload) {
+      if (!payload) return;
+      if (payload.scenes) state.scenes = payload.scenes;
+      if (payload.active_scene !== undefined) state.activeScene = payload.active_scene;
+      applyLighting(payload.lighting);
+      applyAudio(payload.audio);
+      renderGrid();
+    }
+
+    function flashTile(tile) {
+      tile.classList.add('pressed');
+      setTimeout(() => tile.classList.remove('pressed'), 180);
+    }
+
+    function renderGrid() {
+      tileGrid.innerHTML = '';
+
+      if (activeTab === 'sfx') {
+        const sfxFiles = state.audio?.sfx_files || [];
+        for (const filename of sfxFiles) {
+          const meta = SFX_META[filename] || { sprite: 'sfx_burst.png', label: filename.replace(/\.[^.]+$/, '') };
+          const tile = document.createElement('div');
+          tile.className = `tile ${sfxPlaying.has(filename) ? 'playing' : ''}`;
+          tile.innerHTML = `
+            <img src="/static/sprites/${meta.sprite}" alt="" class="pixel-art w-10 h-10" />
+            <div class="tile-label">${meta.label}</div>
+          `;
+          tile.addEventListener('click', async () => {
+            flashTile(tile);
+            sfxPlaying.add(filename);
+            tile.classList.add('playing');
+            await api(`/api/audio/sfx/${encodeURIComponent(filename)}`, { method: 'POST' });
+            setTimeout(() => { sfxPlaying.delete(filename); tile.classList.remove('playing'); }, 2500);
+          });
+          tileGrid.appendChild(tile);
+        }
+      } else if (activeTab === 'scenes') {
+        for (const scene of state.scenes) {
+          const tile = document.createElement('div');
+          tile.className = `tile scene-tile ${state.activeScene === scene.id ? 'active-scene' : ''}`;
+          tile.innerHTML = `
+            <img src="/static/sprites/${SCENE_SPRITES[scene.id] || 'dragon_crest.png'}" alt="" class="pixel-art w-10 h-10" />
+            <div class="tile-label">${scene.name}</div>
+          `;
+          tile.addEventListener('click', async () => {
+            flashTile(tile);
+            const data = await api(`/api/scenes/${encodeURIComponent(scene.id)}`, { method: 'POST' });
+            if (data) { state.activeScene = scene.id; renderGrid(); }
+          });
+          tileGrid.appendChild(tile);
+        }
+      } else if (activeTab === 'music') {
+        const tracks = state.audio?.music_files || [];
+        const current = state.audio?.current_music;
+        for (const track of tracks) {
+          const tile = document.createElement('div');
+          tile.className = `tile ${current === track ? 'playing' : ''}`;
+          tile.innerHTML = `
+            <img src="/static/sprites/music_note.png" alt="" class="pixel-art w-10 h-10" />
+            <div class="tile-label">${track.replace(/\.[^.]+$/, '')}</div>
+          `;
+          tile.addEventListener('click', async () => {
+            flashTile(tile);
+            await api('/api/audio/music/play', { method: 'POST', body: JSON.stringify({ filename: track }) });
+          });
+          tileGrid.appendChild(tile);
+        }
+        // Stop tile
+        const stopTile = document.createElement('div');
+        stopTile.className = 'tile';
+        stopTile.innerHTML = `
+          <img src="/static/sprites/music_mute.png" alt="" class="pixel-art w-10 h-10" />
+          <div class="tile-label">Zatrzymaj</div>
+        `;
+        stopTile.addEventListener('click', async () => {
+          flashTile(stopTile);
+          await api('/api/audio/music/stop', { method: 'POST' });
+        });
+        tileGrid.appendChild(stopTile);
+      }
+    }
+
+    // Tab switching
+    document.querySelectorAll('#tabBar button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeTab = btn.dataset.tab;
+        document.querySelectorAll('#tabBar button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        renderGrid();
+      });
+    });
+
+    // Volume sliders
+    let volTimer = null;
+    function scheduleVolume() {
+      volMasterVal.textContent = `${volMaster.value}%`;
+      volSfxVal.textContent = `${volSfx.value}%`;
+      clearTimeout(volTimer);
+      volTimer = setTimeout(() => {
+        api('/api/audio/volume', {
+          method: 'POST',
+          body: JSON.stringify({ master: Number(volMaster.value), sfx: Number(volSfx.value) }),
+        });
+      }, 60);
+    }
+    volMaster.addEventListener('input', scheduleVolume);
+    volSfx.addEventListener('input', scheduleVolume);
+
+    // Panic
+    panicBtn.addEventListener('click', async () => {
+      panicBtn.style.transform = 'scale(0.95)';
+      setTimeout(() => panicBtn.style.transform = '', 150);
+      await api('/api/audio/panic', { method: 'POST' });
+    });
+
+    // WebSocket
+    function connectWS() {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(`${proto}//${location.host}/ws?role=${role}&token=${encodeURIComponent(token)}`);
+      ws.onopen = () => { wsDot.className = 'w-2 h-2 rounded-full bg-emerald-400 inline-block shrink-0'; };
+      ws.onmessage = e => {
+        const msg = JSON.parse(e.data);
+        if (msg.type === 'full_state') applyFullState(msg.payload);
+        else if (msg.type === 'lighting_update') applyLighting(msg.payload);
+        else if (msg.type === 'audio_update') applyAudio(msg.payload);
+        else if (msg.type === 'scene_update') { state.activeScene = msg.payload.active_scene; if (activeTab === 'scenes') renderGrid(); }
+      };
+      ws.onclose = e => {
+        if (e.code === 4001 || e.code === 4003) { localStorage.clear(); window.location.href = '/'; return; }
+        wsDot.className = 'w-2 h-2 rounded-full bg-rose-400 animate-pulse inline-block shrink-0';
+        setTimeout(connectWS, 2000);
+      };
+    }
+
+    fetch(q('/api/state')).then(r => r.json()).then(applyFullState).catch(() => { localStorage.clear(); window.location.href = '/'; });
+    connectWS();
+  })();
+  </script>
+</body>
+</html>

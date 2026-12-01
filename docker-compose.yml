@@ -1,0 +1,23 @@
+services:
+  dm-deck:
+    build: .
+    # host networking gives direct access to ALSA / GPIO on Raspberry Pi
+    network_mode: "host"
+    environment:
+      DM_PIN: "1234"
+      SDL_AUDIODRIVER: "dummy"   # change to "alsa" on Pi with real audio hw
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      # Persist SQLite database outside the container
+      - ./data:/data
+      # Hot-reload custom audio files without rebuilding the image
+      - ./assets:/app/assets
+    restart: unless-stopped
+    # ── Raspberry Pi 4 hardware section (uncomment on Pi) ─────────────────
+    # devices:
+    #   - /dev/snd:/dev/snd        # ALSA audio
+    #   - /dev/gpiomem:/dev/gpiomem  # GPIO for real LED strip
+    # group_add:
+    #   - audio
+    #   - gpio
+    # ──────────────────────────────────────────────────────────────────────

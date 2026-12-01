@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="pl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DM Deck — Panel Mistrza Gry</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script>
+    // Auth gate: redirect to login if no DM token stored
+    (function() {
+      const role = sessionStorage.getItem('dm_role');
+      const token = sessionStorage.getItem('dm_token');
+      if (role !== 'dm' || !token) { window.location.replace('/'); }
+    })();
+  </script>
+</head>
+<body class="antialiased selection:bg-amber-500/30 selection:text-amber-100">
+  <!-- Ambient screen edge glow synced with LED state -->
+  <div id="ledAmbientFrame" class="led-ambient-frame effect-flicker" aria-hidden="true"></div>
+
+  <!-- Floating Dark Fantasy Rule Tooltip -->
+  <div id="fantasyTooltip" class="fantasy-tooltip hidden rounded-xl p-3.5 text-xs text-slate-200" role="tooltip"></div>
+
+  <!-- Top Virtual LED Strip -->
+  <header class="sticky top-0 z-30 backdrop-blur-md bg-[#090b10]/90 border-b border-amber-500/20">
+    <div id="ledStripBar" class="led-strip-bar effect-flicker"></div>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-amber-500/20 to-amber-950/40 border border-amber-400/40 flex items-center justify-center shadow-inner">
+          <img src="/static/sprites/dragon_crest.png" alt="DM Deck" class="pixel-art w-7 h-7" />
+        </div>
+        <div>
+          <h1 class="font-fantasy text-xl sm:text-2xl font-bold tracking-wider text-amber-100 leading-none">
+            DM DECK
+          </h1>
+          <p class="text-xs text-slate-400 mt-1">
+            Panel Mistrza Gry • <a href="/" onclick="sessionStorage.clear();event.preventDefault();window.location.href='/'" class="text-amber-400 hover:underline">Wyloguj</a> • <a href="/player" target="_blank" class="text-sky-400 hover:underline">Widok Gracza ↗</a> • <a href="/soundboard" target="_blank" class="text-emerald-400 hover:underline">Soundboard ↗</a>
+          </p>
+        </div>
+      </div>
+
+      <!-- Virtual LED Telemetry + WS status -->
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3 text-xs">
+        <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-900/90 border border-slate-700/70">
+          <span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-semibold tracking-wide" id="ledModeBadge">
+            MOCK LED
+          </span>
+          <span id="ledSwatch" class="w-3.5 h-3.5 rounded-full border border-white/40 inline-block"></span>
+          <span id="ledHexLabel" class="font-mono text-slate-200">#FF7B24</span>
+          <span class="text-slate-500">|</span>
+          <span id="ledBrightnessLabel" class="text-slate-300">65%</span>
+          <span class="text-slate-500">|</span>
+          <span id="ledEffectLabel" class="uppercase font-semibold text-amber-200">flicker</span>
+        </div>
+
+        <div id="wsStatusBadge" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900/90 border border-slate-700/70 text-slate-300">
+          <span id="wsDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+          <span id="wsText">Łączenie...</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6 pb-16">
+    <!-- SEKCJA 1: PRESETY SCEN -->
+    <section class="fantasy-panel rounded-2xl p-5">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div>
+          <h2 class="font-fantasy text-lg sm:text-xl font-bold text-amber-200 tracking-wide">
+            Sceny
+          </h2>
+        </div>
+
+        <!-- Quick Manual Mock LED Controls -->
+        <div class="flex flex-wrap items-center gap-2 bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+          <span class="text-slate-400 font-medium">Manual:</span>
+          <input id="manualColorInput" type="color" value="#ff7b24" title="Kolor LED"
+                 class="w-7 h-7 rounded cursor-pointer bg-transparent border-0 p-0" />
+          <select id="manualEffectSelect"
+                  class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-slate-200 focus:outline-none focus:border-amber-400">
+            <option value="solid">Solid</option>
+            <option value="pulse">Pulse</option>
+            <option value="flicker">Flicker</option>
+            <option value="flash">Flash</option>
+          </select>
+          <input id="manualBrightnessInput" type="range" min="0" max="100" value="75"
+                 class="fantasy-slider w-20" title="Jasność LED" />
+          <button id="flashTestBtn" type="button"
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 text-sky-200 border border-sky-400/40 font-medium transition">
+            <img src="/static/sprites/lightning.png" alt="" class="pixel-art w-4 h-4" />
+            <span>Błysk</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="scenesGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <!-- Populated dynamically from /api/state -->
+      </div>
+    </section>
+
+    <!-- SEKCJE 2 i 3: SOUNDBOARD + TRACKER WALKI -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- SEKCJA 2: SOUNDBOARD & MIKSER -->
+      <section class="lg:col-span-5 fantasy-panel rounded-2xl p-5 space-y-5">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h2 class="font-fantasy text-lg sm:text-xl font-bold text-amber-200 tracking-wide">
+              Audio
+            </h2>
+          </div>
+          <span id="audioDriverBadge" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
+            mixer: init
+          </span>
+        </div>
+
+        <!-- Currently Playing Music Control -->
+        <div class="rounded-xl bg-slate-950/75 border border-slate-800 p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Muzyka w tle (Pętla)</span>
+            <span id="musicStatusText" class="text-xs font-medium text-emerald-300">Wyciszono</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <select id="musicSelect"
+                    class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm text-slate-100 focus:outline-none focus:border-amber-400">
+            </select>
+            <button id="playMusicBtn" type="button"
+                    class="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/40 text-xs font-semibold transition">
+              Graj
+            </button>
+            <button id="stopMusicBtn" type="button"
+                    class="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-200 border border-rose-400/35 text-xs font-semibold transition">
+              Fade-out
+            </button>
+          </div>
+        </div>
+
+        <!-- Volume Sliders -->
+        <div class="rounded-xl bg-slate-950/75 border border-slate-800 p-3.5 space-y-3">
+          <div class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Mixer</div>
+
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs items-center">
+              <label for="volMaster" class="text-slate-200 font-medium inline-flex items-center gap-1.5">
+                <img src="/static/sprites/speaker_master.png" alt="" class="pixel-art w-4 h-4" />
+                <span>Master</span>
+              </label>
+              <span id="volMasterVal" class="font-mono text-amber-300">85%</span>
+            </div>
+            <input id="volMaster" type="range" min="0" max="100" value="85" class="fantasy-slider w-full" />
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs items-center">
+              <label for="volMusic" class="text-slate-200 font-medium inline-flex items-center gap-1.5">
+                <img src="/static/sprites/music_note.png" alt="" class="pixel-art w-4 h-4" />
+                <span>Muzyka</span>
+              </label>
+              <span id="volMusicVal" class="font-mono text-amber-300">75%</span>
+            </div>
+            <input id="volMusic" type="range" min="0" max="100" value="75" class="fantasy-slider w-full" />
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs items-center">
+              <label for="volSfx" class="text-slate-200 font-medium inline-flex items-center gap-1.5">
+                <img src="/static/sprites/sfx_burst.png" alt="" class="pixel-art w-4 h-4" />
+                <span>SFX</span>
+              </label>
+              <span id="volSfxVal" class="font-mono text-amber-300">90%</span>
+            </div>
+            <input id="volSfx" type="range" min="0" max="100" value="90" class="fantasy-slider w-full" />
+          </div>
+        </div>
+
+        <!-- SFX Soundboard Grid -->
+        <div>
+          <div class="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-2.5">
+            SFX
+          </div>
+          <div id="sfxGrid" class="grid grid-cols-2 gap-2.5">
+            <!-- Populated dynamically -->
+          </div>
+          <button id="panicBtn" class="panic-btn w-full py-3 text-sm tracking-widest">
+            MUTE
+          </button>
+        </div>
+      </section>
+
+      <!-- SEKCJA 3: TRACKER WALKI -->
+      <section class="lg:col-span-7 fantasy-panel rounded-2xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2.5">
+              <h2 class="font-fantasy text-lg sm:text-xl font-bold text-amber-200 tracking-wide">
+                Walka
+              </h2>
+              <span id="roundBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-200 border border-amber-400/40">
+                Runda 1
+              </span>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="endEncounterBtn" type="button"
+                    class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-950/60 hover:bg-amber-900/60 text-amber-200 border border-amber-500/35 text-xs font-medium transition">
+              <span>Zakończ walke</span>
+            </button>
+            <button id="nextTurnBtn" type="button"
+                    class="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-slate-950 font-bold text-sm shadow-lg shadow-amber-900/30 transition active:scale-95">
+              Następna tura →
+            </button>
+            <button id="openEncountersBtn" type="button"
+                    class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-400/40 text-xs font-medium transition">
+              <span>Wczytaj</span>
+            </button>
+             <button id="clearCombatBtn" type="button"
+                    class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-950/60 hover:bg-rose-900/60 text-rose-200 border border-rose-500/30 text-xs font-medium transition">
+              <span>Wyczyść</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Add Participant Form -->
+        <form id="addParticipantForm" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 bg-slate-950/75 border border-slate-800 rounded-xl p-3">
+          <div class="sm:col-span-5">
+            <label class="block text-[11px] text-slate-400 mb-1" for="partName">Nazwa postaci / potwora</label>
+            <input id="partName" type="text" required maxlength="60" placeholder="np. Czerwony Smok"
+                   class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400" />
+          </div>
+          <div class="sm:col-span-3">
+            <label class="block text-[11px] text-slate-400 mb-1" for="partInit">Inicjatywa</label>
+            <input id="partInit" type="number" required min="-20" max="99" value="14"
+                   class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-100 focus:outline-none focus:border-amber-400" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-[11px] text-slate-400 mb-1" for="partHp">Max HP</label>
+            <input id="partHp" type="number" required min="1" max="9999" value="30"
+                   class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-100 focus:outline-none focus:border-amber-400" />
+          </div>
+          <div class="sm:col-span-2 flex flex-col gap-1.5">
+            <div class="flex items-center gap-3 text-xs text-slate-400 pt-1">
+              <label class="flex items-center gap-1.5 cursor-pointer">
+                <input id="partIsPlayer" type="checkbox" class="rounded accent-emerald-500" />
+                <span>Gracz (PC)</span>
+              </label>
+              <label class="flex items-center gap-1.5 cursor-pointer">
+                <input id="partIsHidden" type="checkbox" class="rounded accent-rose-500" />
+                <span>Ukryty</span>
+              </label>
+              <label class="flex items-center gap-1.5 cursor-pointer" title="Dla potworów/NPC losuje 1k20 + wpisany modyfikator">
+                <input id="partAutoRollInit" type="checkbox" checked class="rounded accent-amber-500" />
+                <span>Losuj k20 (NPC)</span>
+              </label>
+            </div>
+            <button type="submit"
+                    class="w-full py-1.5 px-3 rounded-lg bg-emerald-600/85 hover:bg-emerald-500 text-white font-semibold text-sm transition">
+              + Dodaj
+            </button>
+          </div>
+        </form>
+
+        <!-- Initiative List -->
+        <div id="combatList" class="space-y-2.5">
+          <!-- Populated dynamically -->
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- MODAL: KREATOR I BIBLIOTEKA STARCĆ -->
+  <div id="encounterModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="fantasy-panel bg-[#0f131c] border border-amber-500/30 rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+      
+      <!-- Nagłówek -->
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="font-fantasy text-lg font-bold text-amber-200">Przygotowane Starcia (Encounters)</h3>
+          <p class="text-xs text-slate-400">Zdefiniuj grupy potworów przed sesją i wrzuć je na stół jednym kliknięciem.</p>
+        </div>
+        <button id="closeEncounterModalBtn" type="button" class="text-slate-400 hover:text-white text-xl leading-none px-2">&times;</button>
+      </div>
+
+      <!-- Treść modala -->
+      <div class="p-5 overflow-y-auto grid grid-cols-1 md:grid-cols-12 gap-5">
+        
+        <!-- Lewa kolumna: Tworzenie nowego starcia -->
+        <div class="md:col-span-7 space-y-3 bg-slate-950/60 p-4 rounded-xl border border-slate-800">
+          <div class="text-xs uppercase tracking-wider text-amber-300/90 font-semibold">Nowe starcie</div>
+          
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Nazwa starcia</label>
+            <input id="encTitle" type="text" placeholder="np. Zasadzka Goblinów w Lesie"
+                  class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-100 focus:outline-none focus:border-amber-400" />
+          </div>
+
+          <!-- Dodawanie potwora do szkicu starcia -->
+          <div class="grid grid-cols-12 gap-2 pt-1">
+            <div class="col-span-5">
+              <label class="block text-[10px] text-slate-400 mb-1">Potwór / NPC</label>
+              <input id="draftMobName" type="text" placeholder="np. Goblin Łucznik"
+                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-100" />
+            </div>
+            <div class="col-span-2">
+              <label class="block text-[10px] text-slate-400 mb-1">Ilość</label>
+              <input id="draftMobCount" type="number" min="1" max="20" value="1"
+                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-100" />
+            </div>
+            <div class="col-span-2">
+              <label class="block text-[10px] text-slate-400 mb-1">Inicj.</label>
+              <input id="draftMobInit" type="number" value="12"
+                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-100" />
+            </div>
+            <div class="col-span-3">
+              <label class="block text-[10px] text-slate-400 mb-1">Max HP</label>
+              <input id="draftMobHp" type="number" min="1" value="15"
+                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-100" />
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between pt-1">
+            <div class="flex items-center gap-3 text-xs text-slate-300">
+              <label class="flex items-center gap-1 cursor-pointer">
+                <input id="draftMobHidden" type="checkbox" class="accent-rose-500" />
+                <span>Ukryty</span>
+              </label>
+              <label class="flex items-center gap-1 cursor-pointer">
+                <input id="draftMobRollInit" type="checkbox" checked class="accent-amber-500" />
+                <span>Losuj +/-2 inicjatywy</span>
+              </label>
+            </div>
+            <button id="addDraftMobBtn" type="button"
+                    class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-200 border border-slate-600 text-xs font-medium">
+              + Dodaj do listy
+            </button>
+          </div>
+
+          <!-- Lista potworów w aktualnie tworzonym starciu -->
+          <div id="draftMobList" class="space-y-1.5 max-h-40 overflow-y-auto pt-2 border-t border-slate-800/80 text-xs">
+            <p class="text-slate-500 italic">Brak dodanych przeciwników...</p>
+          </div>
+
+          <button id="saveEncounterBtn" type="button"
+                  class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs transition">
+            Zapisz starcie w bibliotece
+          </button>
+        </div>
+
+        <!-- Prawa kolumna: Zapisane starcia -->
+        <div class="md:col-span-5 space-y-3">
+          <div class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Twoje zapisane starcia</div>
+          <div id="savedEncountersList" class="space-y-2.5 max-h-[340px] overflow-y-auto pr-1">
+            <!-- Generowane przez JS -->
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

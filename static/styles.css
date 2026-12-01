@@ -1,0 +1,164 @@
+:root {
+  --led-color: #ff7b24;
+  --led-alpha: 0.75;
+}
+
+body {
+  background-color: #090b10;
+  background-image:
+    radial-gradient(circle at 20% 0%, rgba(120, 53, 15, 0.14), transparent 40%),
+    radial-gradient(circle at 80% 10%, rgba(49, 46, 129, 0.14), transparent 45%);
+  color: #f3ebd9;
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+}
+
+.font-fantasy {
+  font-family: "Cinzel", Georgia, serif;
+}
+
+.pixel-art {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* Floating Dark Fantasy Tooltip */
+.fantasy-tooltip {
+  position: fixed;
+  z-index: 60;
+  max-width: 340px;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(16, 20, 31, 0.98) 0%, rgba(9, 11, 17, 0.99) 100%);
+  border: 1px solid rgba(212, 175, 55, 0.5);
+  box-shadow:
+    0 16px 36px rgba(0, 0, 0, 0.78),
+    0 0 18px rgba(212, 175, 55, 0.14);
+}
+
+/* Virtual LED Strip (top bar + ambient screen frame) */
+.led-strip-bar {
+  height: 10px;
+  width: 100%;
+  background: var(--led-color);
+  opacity: var(--led-alpha);
+  box-shadow:
+    0 0 18px var(--led-color),
+    0 2px 36px var(--led-color);
+  transition: background-color 0.55s ease, box-shadow 0.55s ease, opacity 0.4s ease;
+}
+
+.led-ambient-frame {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  border: 2px solid color-mix(in srgb, var(--led-color) 45%, transparent);
+  box-shadow:
+    inset 0 12px 42px -12px color-mix(in srgb, var(--led-color) 55%, transparent),
+    inset 0 0 28px -8px color-mix(in srgb, var(--led-color) 30%, transparent);
+  opacity: var(--led-alpha);
+  transition: border-color 0.55s ease, box-shadow 0.55s ease, opacity 0.4s ease;
+}
+
+/* LED Effects */
+.effect-solid {
+  animation: none;
+}
+
+.effect-pulse {
+  animation: led-pulse 2.4s ease-in-out infinite;
+}
+
+.effect-flicker {
+  animation: led-flicker 1.9s infinite;
+}
+
+.effect-flash {
+  animation: led-flash 0.22s linear infinite;
+}
+
+@keyframes led-pulse {
+  0%, 100% {
+    filter: brightness(0.68);
+  }
+  50% {
+    filter: brightness(1.25);
+  }
+}
+
+@keyframes led-flicker {
+  0% { filter: brightness(0.95); }
+  12% { filter: brightness(0.72); }
+  22% { filter: brightness(1.12); }
+  34% { filter: brightness(0.84); }
+  48% { filter: brightness(1.18); }
+  61% { filter: brightness(0.66); }
+  74% { filter: brightness(1.06); }
+  88% { filter: brightness(0.88); }
+  100% { filter: brightness(0.98); }
+}
+
+@keyframes led-flash {
+  0%, 100% {
+    filter: brightness(1.65);
+  }
+  50% {
+    filter: brightness(0.35);
+  }
+}
+
+/* Dark Fantasy Cards & Controls */
+.fantasy-panel {
+  background: linear-gradient(180deg, rgba(21, 25, 36, 0.94) 0%, rgba(14, 17, 25, 0.97) 100%);
+  border: 1px solid rgba(212, 175, 55, 0.22);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.scene-card {
+  background: rgba(19, 23, 34, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  transition: transform 0.16s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.scene-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(212, 175, 55, 0.45);
+}
+
+.scene-card.active {
+  border-color: var(--scene-accent, #d4af37);
+  box-shadow: 0 0 22px -6px var(--scene-accent, rgba(212, 175, 55, 0.6));
+  background: linear-gradient(180deg, rgba(30, 35, 50, 0.95) 0%, rgba(17, 20, 30, 0.98) 100%);
+}
+
+/* Custom Range Sliders */
+input[type="range"].fantasy-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  outline: none;
+}
+
+input[type="range"].fantasy-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #d4af37;
+  border: 2px solid #0b0d13;
+  box-shadow: 0 0 8px rgba(212, 175, 55, 0.65);
+  cursor: pointer;
+}
+
+input[type="range"].fantasy-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #d4af37;
+  border: 2px solid #0b0d13;
+  box-shadow: 0 0 8px rgba(212, 175, 55, 0.65);
+  cursor: pointer;
+}

@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="pl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DM Deck — Widok Gracza</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    body { background: #060810; overflow: hidden; height: 100dvh; }
+    .hp-bar-wrap { height: 10px; background: rgba(51,65,85,0.8); border-radius: 999px; overflow: hidden; }
+    .hp-bar { height: 100%; border-radius: 999px; transition: width 0.6s ease; }
+    .participant-card { background: rgba(16,20,32,0.92); border: 1px solid rgba(100,116,139,0.2); }
+    .participant-card.active-turn { border-color: rgba(212,175,55,0.75); background: rgba(28,32,50,0.97); box-shadow: 0 0 24px -6px rgba(212,175,55,0.5); }
+    .participant-card.next-turn { border-color: rgba(99,102,241,0.5); }
+    .scene-banner { background: linear-gradient(180deg, rgba(0,0,0,0.0) 0%, rgba(0,0,0,0.65) 100%); }
+    @keyframes init-bounce { 0%,100%{transform:scale(1)} 50%{transform:scale(1.08)} }
+    .active-ini { animation: init-bounce 2.5s ease-in-out infinite; }
+    .health-pill {
+      font-size: 0.65rem; font-weight: 700; letter-spacing: 0.08em;
+      padding: 2px 8px; border-radius: 999px; text-transform: uppercase;
+    }
+    .health-intact { background: rgba(16,185,129,0.2); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.4); }
+    .health-scratch { background: rgba(234,179,8,0.2); color: #fde68a; border: 1px solid rgba(234,179,8,0.4); }
+    .health-hurt { background: rgba(249,115,22,0.2); color: #fdba74; border: 1px solid rgba(249,115,22,0.4); }
+    .health-dying { background: rgba(220,38,38,0.2); color: #fca5a5; border: 1px solid rgba(220,38,38,0.4); }
+    .health-dead { background: rgba(100,116,139,0.2); color: #94a3b8; border: 1px solid rgba(100,116,139,0.4); }
+  </style>
+</head>
+<body class="antialiased text-slate-100 select-none">
+  <!-- Ambient LED frame (player-only view) -->
+  <div id="ledAmbientFrame" class="led-ambient-frame effect-flicker" aria-hidden="true"></div>
+
+  <!-- TOP LED STRIP + scene banner -->
+  <div class="relative z-20">
+    <div id="ledStripBar" class="led-strip-bar effect-flicker w-full"></div>
+    <div id="sceneBanner" class="px-6 py-3 flex items-center justify-between gap-4 bg-gradient-to-b from-black/60 to-transparent">
+      <div class="flex items-center gap-3">
+        <img id="sceneSprite" src="/static/sprites/dragon_crest.png" alt="" class="pixel-art w-8 h-8" />
+        <div>
+          <div id="sceneName" class="font-fantasy font-bold text-lg text-amber-100 leading-none">— —</div>
+          <div id="sceneSubtitle" class="text-xs text-slate-400 mt-0.5">Oczekiwanie na Mistrza Gry…</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <span id="roundLabel" class="px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/40 font-bold font-fantasy">Runda 1</span>
+        <span id="wsDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse inline-block"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Initiative track -->
+  <div class="px-4 pb-4 h-[calc(100dvh-80px)] overflow-y-auto">
+    <!-- Active + next turn highlight strip -->
+    <div id="activeStrip" class="hidden mb-4 flex items-center gap-3 px-4 py-2 rounded-xl bg-amber-500/10 border border-amber-400/40">
+      <span class="font-fantasy font-bold text-amber-300 text-sm">Aktywna tura:</span>
+      <span id="activeStripName" class="text-white font-bold text-sm"></span>
+      <span class="ml-auto text-xs text-slate-400">Następna:</span>
+      <span id="nextTurnName" class="text-sky-300 font-semibold text-xs"></span>
+    </div>
+
+    <div id="combatList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+  </div>
+
+  <script>
+  (() => {
+    const SCENE_SPRITES = {
+      karczma: 'scene_karczma.png', lochy: 'scene_lochy.png',
+      walka: 'scene_walka.png', burza: 'scene_burza.png', spokoj: 'scene_spokoj.png',
+    };
+
+    const ledStrip = document.getElementById('ledStripBar');
+    const ledFrame = document.getElementById('ledAmbientFrame');
+    const sceneName = document.getElementById('sceneName');
+    const sceneSubtitle = document.getElementById('sceneSubtitle');
+    const sceneSprite = document.getElementById('sceneSprite');
+    const roundLabel = document.getElementById('roundLabel');
+    const wsDot = document.getElementById('wsDot');
+    const combatList = document.getElementById('combatList');
+    const activeStrip = document.getElementById('activeStrip');
+    const activeStripName = document.getElementById('activeStripName');
+    const nextTurnName = document.getElementById('nextTurnName');
+
+    let allScenes = [];
+    let currentSceneId = null;
+    let combat = null;
+
+    function applyLighting(l) {
+      if (!l) return;
+      const alpha = Math.max(0.12, l.brightness / 100);
+      document.documentElement.style.setProperty('--led-color', l.color);
+      document.documentElement.style.setProperty('--led-alpha', alpha.toFixed(2));
+      const efxCls = ['effect-solid','effect-pulse','effect-flicker','effect-flash'];
+      [ledStrip, ledFrame].forEach(el => {
+        el.classList.remove(...efxCls);
+        el.classList.add(`effect-${l.effect}`);
+      });
+    }
+
+    function applyScene(sceneId) {
+      currentSceneId = sceneId;
+      const scene = allScenes.find(s => s.id === sceneId);
+      if (!scene) return;
+      sceneName.textContent = scene.name;
+      sceneSubtitle.textContent = scene.subtitle;
+      sceneSprite.src = `/static/sprites/${SCENE_SPRITES[scene.id] || 'dragon_crest.png'}`;
+    }
+
+    function healthClass(desc) {
+      const m = { 'Nienaruszony':'health-intact', 'Draśnięty':'health-scratch',
+                  'Ranny':'health-hurt', 'Ledwo żywy':'health-dying', 'Pokonany':'health-dead' };
+      return m[desc] || 'health-hurt';
+    }
+
+    function renderCombat(c) {
+      if (!c) return;
+      combat = c;
+      roundLabel.textContent = `Runda ${c.round_number}`;
+      combatList.innerHTML = '';
+
+      const participants = c.participants || [];
+      const ids = participants.map(p => p.id);
+      const curIdx = ids.indexOf(c.current_participant_id);
+      const nextId = curIdx >= 0 ? (ids[(curIdx + 1) % ids.length] ?? null) : null;
+      const curPart = participants.find(p => p.id === c.current_participant_id);
+      const nextPart = participants.find(p => p.id === nextId);
+
+      if (curPart) {
+        activeStrip.classList.remove('hidden');
+        activeStripName.textContent = curPart.name;
+        nextTurnName.textContent = nextPart ? nextPart.name : '—';
+      } else {
+        activeStrip.classList.add('hidden');
+      }
+
+      for (const p of participants) {
+        const isActive = p.id === c.current_participant_id;
+        const isNext = p.id === nextId && !isActive;
+        const isDead = (p.hp === 0) || (p.hp_description === 'Pokonany');
+        const isPC = p.is_player;
+
+        const card = document.createElement('div');
+        card.className = `participant-card rounded-xl p-4 space-y-2.5 ${isActive ? 'active-turn' : isNext ? 'next-turn' : ''}`;
+
+        let hpBlock = '';
+        if (isPC && p.max_hp != null) {
+          const pct = Math.max(0, Math.min(100, Math.round(p.hp / p.max_hp * 100)));
+          const barColor = isDead ? 'bg-slate-600' : pct <= 25 ? 'bg-rose-500' : pct <= 55 ? 'bg-amber-500' : 'bg-emerald-500';
+          hpBlock = `
+            <div class="hp-bar-wrap"><div class="hp-bar ${barColor}" style="width:${pct}%"></div></div>
+            <div class="text-xs font-mono text-slate-300">${p.hp} / ${p.max_hp} HP</div>
+          `;
+        } else {
+          const desc = p.hp_description || '—';
+          hpBlock = `<span class="health-pill ${healthClass(desc)}">${desc}</span>`;
+        }
+
+        const statusPills = (p.statuses || []).map(s =>
+          `<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300">${s}</span>`
+        ).join('');
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-lg flex flex-col items-center justify-center border text-xs font-bold shrink-0 ${
+                isActive ? 'bg-amber-400 text-slate-950 border-amber-200 active-ini' : 'bg-slate-900 text-amber-200 border-slate-700'
+              }">
+                <span class="text-[8px] opacity-70 uppercase">INI</span>
+                <span>${p.initiative}</span>
+              </div>
+              <div>
+                <div class="font-semibold text-sm ${isDead ? 'line-through text-slate-500' : 'text-white'}">${p.name}</div>
+                <div class="text-[11px] text-slate-400">${isPC ? 'Postać Gracza' : 'Potwór / NPC'}</div>
+              </div>
+            </div>
+            ${isActive ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 font-bold uppercase">Aktywna</span>' : ''}
+            ${isNext ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/30 text-indigo-200 border border-indigo-400/40 font-bold uppercase">Następna</span>' : ''}
+          </div>
+          <div class="space-y-1">${hpBlock}</div>
+          ${statusPills ? `<div class="flex flex-wrap gap-1">${statusPills}</div>` : ''}
+        `;
+        combatList.appendChild(card);
+      }
+
+      if (!participants.length) {
+        combatList.innerHTML = `<div class="col-span-3 text-center py-16 text-slate-500 text-sm italic">Walka nie rozpoczęta…</div>`;
+      }
+    }
+
+    function applyFullState(payload) {
+      if (!payload) return;
+      if (payload.scenes) allScenes = payload.scenes;
+      if (payload.active_scene !== undefined) applyScene(payload.active_scene);
+      applyLighting(payload.lighting);
+      if (payload.combat) renderCombat(payload.combat);
+    }
+
+    function connectWS() {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(`${proto}//${location.host}/ws?role=player`);
+      ws.onopen = () => { wsDot.className = 'w-2 h-2 rounded-full bg-emerald-400 inline-block'; };
+      ws.onmessage = e => {
+        const msg = JSON.parse(e.data);
+        if (msg.type === 'full_state') applyFullState(msg.payload);
+        else if (msg.type === 'lighting_update') applyLighting(msg.payload);
+        else if (msg.type === 'scene_update') applyScene(msg.payload.active_scene);
+        else if (msg.type === 'combat_update') renderCombat(msg.payload);
+      };
+      ws.onclose = () => {
+        wsDot.className = 'w-2 h-2 rounded-full bg-rose-400 animate-pulse inline-block';
+        setTimeout(connectWS, 2000);
+      };
+    }
+
+    fetch('/api/state?role=player').then(r => r.json()).then(applyFullState);
+    connectWS();
+  })();
+  </script>
+</body>
+</html>
